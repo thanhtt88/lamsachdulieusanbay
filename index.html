@@ -73,9 +73,19 @@ button{font:inherit;color:inherit}
 .track{height:8px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
 .fill{height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#1FA88F,var(--teal))}
 .hint{font-size:11.5px;color:var(--mut);margin:8px 2px 0}
-.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
-.duo-n{font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
-.duo-l{font-size:12.5px;color:var(--mut);line-height:1.45;margin-top:4px}
+.remain{margin-top:16px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(230,180,80,.15),rgba(230,180,80,.04));border:1px solid rgba(230,180,80,.35)}
+.remain-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:12px}
+.remain-l{font-size:11.5px;letter-spacing:.14em;color:var(--gold);font-weight:700}
+.remain-n{font-size:46px;font-weight:700;line-height:1;letter-spacing:-.02em;margin-top:8px}
+.remain-n small{font-size:18px;color:var(--mut);font-weight:600;margin-left:4px}
+.remain-r{text-align:right;display:flex;flex-direction:column;gap:2px}
+.remain-r b{font-size:24px;color:#F3D28C;font-weight:700}
+.remain-r span{font-size:12.5px;color:var(--mut)}
+.remain .sb{height:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:6px 11px;border-radius:999px;background:rgba(10,16,32,.55);border:1px solid var(--line);cursor:pointer;color:var(--fg)}
+.chip i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.chip b{font-weight:700}
 
 /* status list (kiểu C) */
 .sts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
@@ -214,9 +224,13 @@ button{font:inherit;color:inherit}
       </div>
       <div class="groups" id="groups"></div>
       <p class="hint">Bấm vào từng nhóm để xem riêng, bấm lại để xem toàn đơn vị.</p>
-      <div class="duo">
-        <div><div class="duo-n" style="color:var(--gold)" id="remain">—</div><div class="duo-l">DN còn phải thực hiện / <span id="remain-tot">—</span> DN</div></div>
-        <div><div class="duo-n" style="color:var(--teal)" id="tkpct">—</div><div class="duo-l">tờ khai thuộc DN đã làm sạch (<span id="tkdone">—</span> / <span id="tktot">—</span>)</div></div>
+      <div class="remain">
+        <div class="remain-top">
+          <div><div class="remain-l">CÒN PHẢI THỰC HIỆN</div><div class="remain-n"><span id="remain">—</span><small>DN</small></div></div>
+          <div class="remain-r"><b id="remain-pct">—</b><span>trên tổng <span id="remain-tot">—</span> DN</span></div>
+        </div>
+        <div class="sb" id="remain-bar"></div>
+        <div class="chips" id="remain-chips"></div>
       </div>
     </article>
 
@@ -417,6 +431,19 @@ function stats(rows) {
   return { total: rows.length, done, con: rows.length - done, tk, tkDone, stList, offList };
 }
 
+function remainParts(s) {
+  const out = []; let prob = 0, other = 0;
+  for (const p of s.stList) {
+    if (p.name === DONE) continue;
+    if (p.problem) prob += p.n;
+    else if (ST_BY_KEY.has(key(p.name))) out.push({ label: p.name, n: p.n, color: p.color, filter: p.name });
+    else other += p.n;
+  }
+  if (prob) out.push({ label: 'DN có vấn đề', n: prob, color: '#FF6B5E', filter: '__problem__' });
+  if (other) out.push({ label: 'Khác / chưa cập nhật', n: other, color: '#6B778C', filter: '__con__' });
+  return out;
+}
+
 /* ---------- vẽ ---------- */
 function stackBar(stMap, total) {
   const bar = el('div', 'sb');
@@ -481,9 +508,16 @@ function renderOverview() {
 
   $('remain').textContent = fmt(s.con);
   $('remain-tot').textContent = fmt(s.total);
-  $('tkpct').textContent = fmt1(pct(s.tkDone, s.tk)) + '%';
-  $('tkdone').textContent = fmt(s.tkDone);
-  $('tktot').textContent = fmt(s.tk);
+  $('remain-pct').textContent = fmt1(pct(s.con, s.total)) + '%';
+  const rb = stackBar(new Map(s.stList.filter((p) => p.name !== DONE).map((p) => [p.name, p.n])), s.con);
+  rb.id = 'remain-bar'; $('remain-bar').replaceWith(rb);
+  const ch = $('remain-chips'); ch.replaceChildren();
+  for (const p of remainParts(s)) {
+    const b = el('button', 'chip'); b.type = 'button'; const i = el('i'); i.style.background = p.color;
+    b.append(i, p.label + ' '); b.appendChild(el('b', null, fmt(p.n)));
+    b.addEventListener('click', () => { S.fSt = p.filter; S.fOff = ''; S.q = ''; $('q').value = ''; openTab('danh-sach', true); });
+    ch.appendChild(b);
+  }
 
   // trạng thái (kiểu C)
   const ul = $('statuses'); ul.replaceChildren();
@@ -569,10 +603,10 @@ function fillSelects() {
   s.offList.map((o) => o.name).sort((a, b) => (a === NOOFF) - (b === NOOFF) || a.localeCompare(b, 'vi')).forEach((n) => fo.appendChild(new Option(n, n)));
   if (S.fOff && !s.offList.some((o) => o.name === S.fOff)) S.fOff = '';
   fo.value = S.fOff;
-  fs.replaceChildren(new Option('Còn phải thực hiện', '__con__'));
+  fs.replaceChildren(new Option('Còn phải thực hiện', '__con__'), new Option('DN có vấn đề (không HĐ, giải thể, ngừng HĐ)', '__problem__'));
   s.stList.forEach((p) => fs.appendChild(new Option(p.name, p.name)));
   fs.appendChild(new Option('Tất cả trạng thái', ''));
-  if (S.fSt && S.fSt !== '__con__' && !s.stList.some((p) => p.name === S.fSt)) S.fSt = '__con__';
+  if (S.fSt && S.fSt !== '__con__' && S.fSt !== '__problem__' && !s.stList.some((p) => p.name === S.fSt)) S.fSt = '__con__';
   fs.value = S.fSt;
 }
 
@@ -586,7 +620,7 @@ function filteredRows() {
   const q = key(S.q);
   return rowsNow().filter((r) => {
     if (S.fOff && r.pc !== S.fOff) return false;
-    if (S.fSt === '__con__' ? isDone(r) : S.fSt && r.tt !== S.fSt) return false;
+    if (S.fSt === '__con__' ? isDone(r) : S.fSt === '__problem__' ? !stInfo(r.tt).problem : S.fSt && r.tt !== S.fSt) return false;
     if (q && !(key(r.ma).includes(q) || key(r.ten).includes(q))) return false;
     return true;
   }).sort((a, b) => b.sltk - a.sltk || a.ten.localeCompare(b.ten, 'vi'));
@@ -704,12 +738,16 @@ async function makeReportImage() {
   const y1 = y; const R = 190, LW = 48;
   const donutTop = y1 + 100, cx = W / 2, cy = donutTop + R + LW / 2;
   const groupsTop = cy + R + LW / 2 + 50;
-  const gH = 112, duoTop = groupsTop + CONFIG.SOURCES.length * (gH + 16) + 24;
-  font(400, 25);
-  const colW = (CW - 2 * IP - 30) / 2;
-  const l1 = wrapLines(c, 'DN còn phải thực hiện / ' + fmt(s.total) + ' DN', colW);
-  const l2 = wrapLines(c, 'tờ khai thuộc DN đã làm sạch (' + fmt(s.tkDone) + ' / ' + fmt(s.tk) + ')', colW);
-  const card1H = duoTop - y1 + 80 + Math.max(l1.length, l2.length) * 34 + 36;
+  const gH = 112, remTop = groupsTop + CONFIG.SOURCES.length * (gH + 16) + 8;
+  const BX = P + IP, BW = CW - 2 * IP;
+  const parts = remainParts(s);
+  font(400, 24);
+  const chipW = parts.map((p) => { font(400, 24); const a = c.measureText(p.label + ' ').width; font(700, 24); return 22 + 16 + 10 + a + c.measureText(fmt(p.n)).width + 22; });
+  const chipRows = []; let cur = [], cw = 0;
+  parts.forEach((p, i) => { if (cur.length && cw + chipW[i] > BW - 48) { chipRows.push(cur); cur = []; cw = 0; } cur.push(i); cw += chipW[i] + 12; });
+  if (cur.length) chipRows.push(cur);
+  const boxH = 206 + chipRows.length * 60 + 12;
+  const card1H = remTop + boxH + 36 - y1;
   card(y1, card1H);
   heading('Tiến độ ' + (S.group === 'all' ? 'toàn đơn vị' : '· ' + scopeLabel()), y1 + 64);
   font(400, 24); c.textAlign = 'left';
@@ -740,11 +778,35 @@ async function makeReportImage() {
     bar(P + IP + 26, gy + 70, CW - 2 * IP - 52, 16, pct(d, gr.length) / 100, '#34D1B3');
     gy += gH + 16;
   }
-  // 2 con số
-  c.fillStyle = 'rgba(255,255,255,.08)'; c.fillRect(P + IP, duoTop, CW - 2 * IP, 2);
-  const x1 = P + IP, x2 = P + IP + colW + 30;
-  font(700, 62); txt(fmt(s.con), x1, duoTop + 80, '#E6B450'); txt(fmt1(pct(s.tkDone, s.tk)) + '%', x2, duoTop + 80, '#34D1B3');
-  font(400, 25); l1.forEach((ln, i) => txt(ln, x1, duoTop + 122 + i * 34, '#8D99AF')); l2.forEach((ln, i) => txt(ln, x2, duoTop + 122 + i * 34, '#8D99AF'));
+  // còn phải thực hiện
+  rrect(c, BX, remTop, BW, boxH, 24);
+  const rg = c.createLinearGradient(BX, remTop, BX + BW, remTop + boxH); rg.addColorStop(0, 'rgba(230,180,80,.17)'); rg.addColorStop(1, 'rgba(230,180,80,.04)');
+  c.fillStyle = rg; c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(230,180,80,.4)'; c.stroke();
+  const ix = BX + 28, iw = BW - 56;
+  font(700, 22); if ('letterSpacing' in c) c.letterSpacing = '4px'; txt('CÒN PHẢI THỰC HIỆN', ix, remTop + 48, '#E6B450'); if ('letterSpacing' in c) c.letterSpacing = '0px';
+  font(700, 80); const rn = fmt(s.con); txt(rn, ix, remTop + 132, '#EAF0F8'); const rnw = c.measureText(rn).width;
+  font(600, 30); txt(' DN', ix + rnw, remTop + 132, '#8D99AF');
+  font(700, 40); txt(fmt1(pct(s.con, s.total)) + '%', ix + iw, remTop + 96, '#F3D28C', 'right');
+  font(400, 24); txt('trên tổng ' + fmt(s.total) + ' DN', ix + iw, remTop + 132, '#8D99AF', 'right');
+  // thanh cơ cấu phần còn lại
+  const by = remTop + 160, bh = 20; let bx = ix;
+  c.save(); rrect(c, ix, by, iw, bh, bh / 2); c.clip(); c.fillStyle = 'rgba(255,255,255,.06)'; c.fillRect(ix, by, iw, bh);
+  for (const p of s.stList) { if (p.name === DONE) continue; const w = iw * p.n / Math.max(1, s.con); c.fillStyle = p.color; c.fillRect(bx, by, Math.max(0, w - 2), bh); bx += w; }
+  c.restore();
+  // chip
+  let cy2 = remTop + 206;
+  for (const row of chipRows) {
+    let cx2 = ix;
+    for (const i of row) {
+      const p = parts[i], w = chipW[i];
+      rrect(c, cx2, cy2, w, 46, 23); c.fillStyle = 'rgba(10,16,32,.6)'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = 'rgba(255,255,255,.12)'; c.stroke();
+      rrect(c, cx2 + 22, cy2 + 15, 16, 16, 4); c.fillStyle = p.color; c.fill();
+      font(400, 24); const lt = p.label + ' '; txt(lt, cx2 + 48, cy2 + 31, '#EAF0F8'); const lw2 = c.measureText(lt).width;
+      font(700, 24); txt(fmt(p.n), cx2 + 48 + lw2, cy2 + 31, '#EAF0F8');
+      cx2 += w + 12;
+    }
+    cy2 += 60;
+  }
   y = y1 + card1H + 28;
 
   // thẻ 2: trạng thái
@@ -820,7 +882,7 @@ $('btn-xlsx').addEventListener('click', async () => {
     await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
     const rows = filteredRows(), now = S.loadedAt || new Date();
     const label = (k) => (CONFIG.SOURCES.find((x) => x.key === k) || {}).label || k;
-    const stName = S.fSt === '__con__' ? 'Còn phải thực hiện' : S.fSt || 'Tất cả trạng thái';
+    const stName = S.fSt === '__con__' ? 'Còn phải thực hiện' : S.fSt === '__problem__' ? 'DN có vấn đề' : S.fSt || 'Tất cả trạng thái';
     const loc = 'Phạm vi: ' + scopeLabel() + ' · Công chức: ' + (S.fOff || 'tất cả') + ' · Trạng thái: ' + stName + (S.q ? ' · Tìm: "' + S.q + '"' : '');
     const head = ['STT', 'Mã doanh nghiệp', 'Tên doanh nghiệp', 'Địa chỉ', 'Mã HQ', 'Tên HQ', 'SLTK', 'Kết quả đối chiếu', 'Phân công', 'Trạng thái', 'Nhóm'];
     const aoa = [
