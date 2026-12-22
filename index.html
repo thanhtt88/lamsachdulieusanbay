@@ -73,6 +73,14 @@ button{font:inherit;color:inherit}
 .track{height:8px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
 .fill{height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#1FA88F,var(--teal))}
 .hint{font-size:11.5px;color:var(--mut);margin:8px 2px 0}
+.quick{margin:0 0 12px;padding:14px;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
+.quick-h{font-size:12px;letter-spacing:.12em;font-weight:700;color:var(--gold);margin:0 0 10px}
+.quick-g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qi{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.qi-n{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.qi-l{font-size:12px;color:var(--mut);line-height:1.35;margin-top:4px}
+.qi-s{font-size:11.5px;color:var(--mut);margin-top:3px}
+.qi.done .qi-n{color:var(--teal)}.qi.left .qi-n{color:var(--gold)}
 .remain{margin-top:16px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(230,180,80,.15),rgba(230,180,80,.04));border:1px solid rgba(230,180,80,.35)}
 .remain-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:12px}
 .remain-l{white-space:nowrap;font-size:11.5px;letter-spacing:.1em;color:var(--gold);font-weight:700}
@@ -208,6 +216,16 @@ button{font:inherit;color:inherit}
     <p class="stamp"><span id="stamp">Đang tải dữ liệu…</span><button class="reload" id="reload" type="button">↻ Tải lại</button></p>
   </div>
 
+  <section class="quick" id="bao-cao-nhanh" aria-label="Báo cáo nhanh">
+    <p class="quick-h">BÁO CÁO NHANH · TOÀN ĐƠN VỊ</p>
+    <div class="quick-g">
+      <div class="qi"><div class="qi-n" id="q-giao">—</div><div class="qi-l">Số DN được giao</div><div class="qi-s" id="q-giao-s"></div></div>
+      <div class="qi"><div class="qi-n" id="q-dien">—</div><div class="qi-l">Số DN thuộc diện phải làm sạch</div><div class="qi-s" id="q-dien-s"></div></div>
+      <div class="qi done"><div class="qi-n" id="q-xong">—</div><div class="qi-l">Số DN đã làm sạch dữ liệu</div><div class="qi-s" id="q-xong-s"></div></div>
+      <div class="qi left"><div class="qi-n" id="q-chua">—</div><div class="qi-l">Số DN chưa làm sạch dữ liệu</div><div class="qi-s" id="q-chua-s"></div></div>
+    </div>
+  </section>
+
   <div class="actions"><button class="act" id="btn-img" type="button" disabled>📷 Xuất ảnh báo cáo</button></div>
 
   <nav class="tabs" role="tablist" aria-label="Chọn trang">
@@ -273,7 +291,7 @@ button{font:inherit;color:inherit}
 
   <!-- TAB THEO CÔNG CHỨC -->
   <section class="sec" id="cong-chuc" hidden>
-    <p class="note" style="margin:0 2px">“Được giao” và “Còn lại” chỉ tính DN cần làm sạch. “Có vấn đề” là DN không hoạt động tại địa chỉ đăng ký, đang giải thể hoặc ngừng hoạt động: không có nhu cầu làm sạch nên không tính vào số được giao.</p>
+    <p class="note" style="margin:0 2px">“Được giao” là toàn bộ DN đứng tên công chức. “Có vấn đề” là DN không thuộc diện phải làm sạch (không hoạt động tại địa chỉ đăng ký, giải thể, ngừng hoạt động, không có nhu cầu, không có thông tin trong Zalo OA Cục HQ). “Còn lại” và % tiến độ không tính các DN này.</p>
     <div id="occards" class="sec"></div>
   </section>
 
@@ -338,7 +356,7 @@ const STATUSES = [
   { name: DONE, color: '#34D1B3' },
   { name: 'Đã liên hệ', color: '#5B8CFF' },
   { name: 'Chưa liên hệ', color: '#F59E42', warn: true },
-  { name: 'Không có thông tin DN trong Zalo OA Cục HQ', color: '#B69CFF' },
+  { name: 'Không có thông tin DN trong Zalo OA Cục HQ', color: '#B69CFF', problem: true },
   { name: 'Không hoạt động tại địa chỉ đăng ký', color: '#FF6B5E', warn: true, problem: true },
   { name: 'Đang làm thủ tục giải thể', color: '#E2556B', warn: true, problem: true },
   { name: 'Ngừng hoạt động', color: '#C2414F', warn: true, problem: true },
@@ -434,12 +452,13 @@ function stats(rows) {
     if (isDone(r)) { done++; tkDone += r.sltk; }
     const o = off.get(r.pc) || { name: r.pc, giao: 0, xong: 0, vande: 0, st: new Map(), stAll: new Map() };
     o.stAll.set(r.tt, (o.stAll.get(r.tt) || 0) + 1);
-    if (stInfo(r.tt).problem) o.vande++; // không có nhu cầu làm sạch → không tính vào số được giao
-    else { o.giao++; if (isDone(r)) o.xong++; o.st.set(r.tt, (o.st.get(r.tt) || 0) + 1); }
+    o.giao++; // được giao = toàn bộ DN đứng tên
+    if (stInfo(r.tt).problem) o.vande++; // không thuộc diện phải làm sạch
+    else { if (isDone(r)) o.xong++; o.st.set(r.tt, (o.st.get(r.tt) || 0) + 1); }
     off.set(r.pc, o);
   }
   const stList = [...st.entries()].map(([name, n]) => ({ ...stInfo(name), name, n })).sort((a, b) => a.order - b.order || b.n - a.n);
-  const offList = [...off.values()].map((o) => ({ ...o, con: o.giao - o.xong }))
+  const offList = [...off.values()].map((o) => ({ ...o, need: o.giao - o.vande, con: o.giao - o.vande - o.xong }))
     .sort((a, b) => (a.name === NOOFF) - (b.name === NOOFF) || b.con - a.con || a.name.localeCompare(b.name, 'vi'));
   const prob = stList.filter((p) => p.problem).reduce((a, p) => a + p.n, 0);
   const con = rows.length - done;
@@ -561,7 +580,7 @@ function renderOverview() {
     const b = el('button', 'off'); b.type = 'button';
     const top = el('div', 'off-top'); top.append(el('b', null, o.name));
     // ở phần này DN không có nhu cầu làm sạch được tính như đã làm: tổng = toàn bộ DN được phân công
-    const all = o.giao + o.vande; if (!all) continue;
+    const all = o.giao; if (!all) continue;
     const sp = el('span'); sp.append('còn '); sp.appendChild(el('strong', null, fmt(o.con))); sp.append(' / ' + fmt(all));
     top.appendChild(sp);
     b.append(top, stackBar(o.stAll, all));
@@ -597,13 +616,13 @@ function renderOfficers() {
   const card = (name, o, total) => {
     const c = el('article', 'oc' + (total ? ' total' : ''));
     const top = el('div', 'oc-top');
-    const p = pct(o.xong, o.giao);
+    const p = pct(o.xong, o.giao - o.vande);
     const pc = el('div', 'oc-pct', fmt1(p) + '%'); pc.style.color = p >= 80 ? 'var(--teal)' : p >= 50 ? 'var(--gold)' : 'var(--coral)';
     top.append(el('div', 'av', total ? 'Σ' : initials(name)), el('div', 'oc-name', name), pc);
     const grid = el('div', 'oc-grid');
     const cell = (n, l, cls) => { const d = el('div', cls); d.append(el('b', null, fmt(n)), el('span', null, l)); return d; };
     grid.append(cell(o.giao, 'Được giao'), cell(o.xong, 'Đã xong'), cell(o.con, 'Còn lại', 'warn'), cell(o.vande, 'Có vấn đề', o.vande ? 'bad' : ''));
-    c.append(top, grid, stackBar(o.st, o.giao));
+    c.append(top, grid, stackBar(o.stAll || o.st, o.giao));
     if (!total) {
       const f = el('div', 'oc-foot'); const b = el('button', 'see', 'Xem DN ›'); b.type = 'button';
       b.addEventListener('click', () => { S.fOff = name; S.fSt = '__con__'; S.q = ''; $('q').value = ''; openTab('danh-sach', true); });
@@ -611,7 +630,7 @@ function renderOfficers() {
     }
     return c;
   };
-  const tot = { giao: s.need, xong: s.done, con: s.conNeed, vande: s.prob, st: new Map(s.stList.filter((p) => !p.problem).map((p) => [p.name, p.n])) };
+  const tot = { giao: s.total, xong: s.done, con: s.conNeed, vande: s.prob, stAll: new Map(s.stList.map((p) => [p.name, p.n])) };
   box.appendChild(card(S.group === 'all' ? 'Toàn đơn vị' : 'Toàn bộ · ' + CONFIG.SOURCES.find((x) => x.key === S.group).label, tot, true));
   for (const o of s.offList) box.appendChild(card(o.name, o, false));
 }
@@ -668,8 +687,18 @@ function drawList(rows) {
   more.textContent = 'Xem thêm (' + fmt(rows.length - S.shown) + ' DN)';
 }
 
+function renderQuick() {
+  const s = stats(S.all);
+  const byG = CONFIG.SOURCES.map((x) => x.label + ' ' + fmt(S.all.filter((r) => r.group === x.key).length));
+  $('q-giao').textContent = fmt(s.total); $('q-giao-s').textContent = byG.join(' · ');
+  $('q-dien').textContent = fmt(s.need); $('q-dien-s').textContent = 'không thuộc diện: ' + fmt(s.prob);
+  $('q-xong').textContent = fmt(s.done); $('q-xong-s').textContent = fmt1(pct(s.done, s.need)) + '% số phải làm';
+  $('q-chua').textContent = fmt(s.conNeed); $('q-chua-s').textContent = fmt1(pct(s.conNeed, s.need)) + '% số phải làm';
+}
+
 function renderAll() {
   if (!S.all.length) return;
+  renderQuick();
   $('grpbar').hidden = S.group === 'all';
   const src = CONFIG.SOURCES.find((x) => x.key === S.group); $('grpname').textContent = src ? src.label : '';
   renderOverview(); renderOfficers(); fillSelects(); renderList();
@@ -928,9 +957,9 @@ $('btn-xlsx').addEventListener('click', async () => {
     ws['!autofilter'] = { ref: 'A5:L' + (5 + rows.length) };
 
     const st = stats(rowsNow()), sts = st.stList.map((p) => p.name);
-    const h2 = ['Công chức', 'Được giao (cần làm sạch)', 'Đã xong', 'Còn lại', 'Có vấn đề (không tính)', 'Tiến độ (%)', ...sts];
-    const line = (name, o) => [name, o.giao, o.xong, o.con, o.vande, Math.round(pct(o.xong, o.giao) * 10) / 10, ...sts.map((n) => o.stAll.get(n) || 0)];
-    const tot = { giao: st.need, xong: st.done, con: st.conNeed, vande: st.prob, stAll: new Map(st.stList.map((p) => [p.name, p.n])) };
+    const h2 = ['Công chức', 'Được giao', 'Đã xong', 'Còn lại', 'Không thuộc diện làm sạch', 'Tiến độ (%)', ...sts];
+    const line = (name, o) => [name, o.giao, o.xong, o.con, o.vande, Math.round(pct(o.xong, o.giao - o.vande) * 10) / 10, ...sts.map((n) => o.stAll.get(n) || 0)];
+    const tot = { giao: st.total, xong: st.done, con: st.conNeed, vande: st.prob, stAll: new Map(st.stList.map((p) => [p.name, p.n])) };
     const aoa2 = [
       ['TỔNG HỢP THEO CÔNG CHỨC · Phạm vi: ' + scopeLabel()],
       ['Số liệu lúc ' + stampStr(now)],
