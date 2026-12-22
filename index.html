@@ -77,9 +77,10 @@ button{font:inherit;color:inherit}
 .quick-h{font-size:12px;letter-spacing:.12em;font-weight:700;color:var(--gold);margin:0 0 10px}
 .quick-g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .qi{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
-.qi-n{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
-.qi-l{font-size:12px;color:var(--mut);line-height:1.35;margin-top:4px}
-.qi-s{font-size:11.5px;color:var(--mut);margin-top:3px}
+.qi{display:flex;flex-direction:column}
+.qi-l{font-size:12.5px;color:#C9D6F2;font-weight:600;line-height:1.35;min-height:2.7em}
+.qi-n{font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.1;margin-top:6px}
+.qi-s{font-size:11.5px;color:var(--mut);margin-top:6px;line-height:1.4;padding-top:6px;border-top:1px dashed rgba(255,255,255,.1)}
 .qi.done .qi-n{color:var(--teal)}.qi.left .qi-n{color:var(--gold)}
 .remain{margin-top:16px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(230,180,80,.15),rgba(230,180,80,.04));border:1px solid rgba(230,180,80,.35)}
 .remain-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:12px}
@@ -219,10 +220,10 @@ button{font:inherit;color:inherit}
   <section class="quick" id="bao-cao-nhanh" aria-label="Báo cáo nhanh">
     <p class="quick-h">BÁO CÁO NHANH · TOÀN ĐƠN VỊ</p>
     <div class="quick-g">
-      <div class="qi"><div class="qi-n" id="q-giao">—</div><div class="qi-l">Số DN được giao</div><div class="qi-s" id="q-giao-s"></div></div>
-      <div class="qi"><div class="qi-n" id="q-dien">—</div><div class="qi-l">Số DN thuộc diện phải làm sạch</div><div class="qi-s" id="q-dien-s"></div></div>
-      <div class="qi done"><div class="qi-n" id="q-xong">—</div><div class="qi-l">Số DN đã làm sạch dữ liệu</div><div class="qi-s" id="q-xong-s"></div></div>
-      <div class="qi left"><div class="qi-n" id="q-chua">—</div><div class="qi-l">Số DN chưa làm sạch dữ liệu</div><div class="qi-s" id="q-chua-s"></div></div>
+      <div class="qi"><div class="qi-l">Số DN được giao</div><div class="qi-n" id="q-giao">—</div><div class="qi-s" id="q-giao-s"></div></div>
+      <div class="qi"><div class="qi-l">Số DN phải làm sạch</div><div class="qi-n" id="q-dien">—</div><div class="qi-s" id="q-dien-s"></div></div>
+      <div class="qi done"><div class="qi-l">Số DN đã làm sạch dữ liệu</div><div class="qi-n" id="q-xong">—</div><div class="qi-s" id="q-xong-s"></div></div>
+      <div class="qi left"><div class="qi-l">Số DN chưa làm sạch dữ liệu</div><div class="qi-n" id="q-chua">—</div><div class="qi-s" id="q-chua-s"></div></div>
     </div>
   </section>
 
@@ -691,9 +692,9 @@ function renderQuick() {
   const s = stats(S.all);
   const byG = CONFIG.SOURCES.map((x) => x.label + ' ' + fmt(S.all.filter((r) => r.group === x.key).length));
   $('q-giao').textContent = fmt(s.total); $('q-giao-s').textContent = byG.join(' · ');
-  $('q-dien').textContent = fmt(s.need); $('q-dien-s').textContent = 'không thuộc diện: ' + fmt(s.prob);
-  $('q-xong').textContent = fmt(s.done); $('q-xong-s').textContent = fmt1(pct(s.done, s.need)) + '% số phải làm';
-  $('q-chua').textContent = fmt(s.conNeed); $('q-chua-s').textContent = fmt1(pct(s.conNeed, s.need)) + '% số phải làm';
+  $('q-dien').textContent = fmt(s.need); $('q-dien-s').textContent = 'Số DN không phải làm sạch: ' + fmt(s.prob);
+  $('q-xong').textContent = fmt(s.done); $('q-xong-s').textContent = 'Đạt ' + fmt1(pct(s.done, s.need)) + '% số phải làm sạch';
+  $('q-chua').textContent = fmt(s.conNeed); $('q-chua-s').textContent = 'Còn ' + fmt1(pct(s.conNeed, s.need)) + '% số phải làm sạch';
 }
 
 function renderAll() {
