@@ -558,10 +558,11 @@ function renderOverview() {
   for (const o of s.offList) {
     const b = el('button', 'off'); b.type = 'button';
     const top = el('div', 'off-top'); top.append(el('b', null, o.name));
-    if (!o.giao) continue;
-    const sp = el('span'); sp.append('còn '); sp.appendChild(el('strong', null, fmt(o.con))); sp.append(' / ' + fmt(o.giao));
+    // ở phần này DN không có nhu cầu làm sạch được tính như đã làm: tổng = toàn bộ DN được phân công
+    const all = o.giao + o.vande; if (!all) continue;
+    const sp = el('span'); sp.append('còn '); sp.appendChild(el('strong', null, fmt(o.con))); sp.append(' / ' + fmt(all));
     top.appendChild(sp);
-    b.append(top, stackBar(o.st, o.giao));
+    b.append(top, stackBar(o.stAll, all));
     b.addEventListener('click', () => { S.fOff = o.name; S.fSt = '__con__'; S.q = ''; $('q').value = ''; openTab('danh-sach', true); });
     os.appendChild(b);
   }
