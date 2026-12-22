@@ -165,6 +165,9 @@ button{font:inherit;color:inherit}
 .badge{font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
 .tag{font-size:11.5px;color:var(--mut);padding:3px 9px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
 .tag b{color:var(--fg);font-weight:700}
+.dn-gc{margin-top:9px;font-size:13px;line-height:1.5;color:#F3E2B8;background:rgba(230,180,80,.09);border-left:3px solid var(--gold);padding:7px 10px;border-radius:0 9px 9px 0;white-space:pre-line}
+.dn-gc b{color:var(--gold);font-weight:700}
+.dn-gc.empty{color:var(--mut);background:rgba(255,255,255,.03);border-left-color:rgba(255,255,255,.15);font-style:italic}
 .dn-kq{margin-top:8px;font-size:12px;color:#C9D6F2;background:rgba(91,140,255,.08);border-left:2px solid var(--blue);padding:6px 9px;border-radius:0 8px 8px 0}
 .more{display:block;margin:12px auto 0;border:1px solid var(--line);background:var(--panel2);padding:10px 18px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer}
 
@@ -270,7 +273,7 @@ button{font:inherit;color:inherit}
 
   <!-- TAB THEO CÔNG CHỨC -->
   <section class="sec" id="cong-chuc" hidden>
-    <p class="note" style="margin:0 2px">“Còn lại” gồm mọi DN chưa ở trạng thái “Đã rà soát, làm sạch dữ liệu”. “Có vấn đề” là DN không hoạt động tại địa chỉ đăng ký, đang giải thể hoặc ngừng hoạt động (vẫn tính vào số còn lại).</p>
+    <p class="note" style="margin:0 2px">“Được giao” và “Còn lại” chỉ tính DN cần làm sạch. “Có vấn đề” là DN không hoạt động tại địa chỉ đăng ký, đang giải thể hoặc ngừng hoạt động: không có nhu cầu làm sạch nên không tính vào số được giao.</p>
     <div id="occards" class="sec"></div>
   </section>
 
@@ -278,7 +281,7 @@ button{font:inherit;color:inherit}
   <section class="sec" id="danh-sach" hidden>
     <div>
       <div class="tools">
-        <input class="search" id="q" type="search" placeholder="Tìm theo mã hoặc tên doanh nghiệp" aria-label="Tìm doanh nghiệp">
+        <input class="search" id="q" type="search" placeholder="Tìm theo mã, tên DN hoặc ghi chú" aria-label="Tìm doanh nghiệp">
         <div class="two">
           <select class="sel" id="f-off" aria-label="Lọc theo công chức"></select>
           <select class="sel" id="f-st" aria-label="Lọc theo trạng thái"></select>
@@ -385,6 +388,7 @@ const WANT = {
   sltk: ['sltk', 'so luong to khai', 'so to khai'],
   kq: ['ket qua doi chieu'],
   pc: ['phan cong', 'cong chuc'],
+  gc: ['ghi chu'],
   tt: ['trang thai']
 };
 function toRecords(text, group) {
@@ -408,7 +412,7 @@ function toRecords(text, group) {
     out.push({
       group, ma, ten, dc: get(r, 'dc'), mahq: get(r, 'mahq'), tenhq: get(r, 'tenhq'),
       sltk: parseInt(get(r, 'sltk').replace(/[^\d]/g, ''), 10) || 0,
-      kq: get(r, 'kq'), pc: get(r, 'pc') || NOOFF, tt: canonStatus(get(r, 'tt'))
+      kq: get(r, 'kq'), gc: get(r, 'gc'), pc: get(r, 'pc') || NOOFF, tt: canonStatus(get(r, 'tt'))
     });
   }
   return out;
@@ -426,9 +430,10 @@ function stats(rows) {
     st.set(r.tt, (st.get(r.tt) || 0) + 1);
     tk += r.sltk;
     if (isDone(r)) { done++; tkDone += r.sltk; }
-    const o = off.get(r.pc) || { name: r.pc, giao: 0, xong: 0, vande: 0, st: new Map() };
-    o.giao++; if (isDone(r)) o.xong++; if (stInfo(r.tt).problem) o.vande++;
-    o.st.set(r.tt, (o.st.get(r.tt) || 0) + 1);
+    const o = off.get(r.pc) || { name: r.pc, giao: 0, xong: 0, vande: 0, st: new Map(), stAll: new Map() };
+    o.stAll.set(r.tt, (o.stAll.get(r.tt) || 0) + 1);
+    if (stInfo(r.tt).problem) o.vande++; // không có nhu cầu làm sạch → không tính vào số được giao
+    else { o.giao++; if (isDone(r)) o.xong++; o.st.set(r.tt, (o.st.get(r.tt) || 0) + 1); }
     off.set(r.pc, o);
   }
   const stList = [...st.entries()].map(([name, n]) => ({ ...stInfo(name), name, n })).sort((a, b) => a.order - b.order || b.n - a.n);
@@ -473,9 +478,10 @@ function drawDonut(s) {
     svg.appendChild(bg);
   }
   [...svg.querySelectorAll('.seg')].forEach((n) => n.remove());
-  let off = 0; const gap = s.stList.length > 1 ? 1.6 : 0;
-  for (const p of s.stList) {
-    const len = (p.n / Math.max(1, s.total)) * C;
+  const segs = s.stList.filter((p) => !p.problem);
+  let off = 0; const gap = segs.length > 1 ? 1.6 : 0;
+  for (const p of segs) {
+    const len = (p.n / Math.max(1, s.need)) * C;
     const c = document.createElementNS(ns, 'circle');
     c.setAttribute('class', 'seg'); c.setAttribute('cx', 100); c.setAttribute('cy', 100); c.setAttribute('r', r);
     c.setAttribute('fill', 'none'); c.setAttribute('stroke', p.color); c.setAttribute('stroke-width', p.name === DONE ? 22 : 18);
@@ -493,14 +499,14 @@ function renderOverview() {
   const src = CONFIG.SOURCES.find((x) => x.key === S.group);
   $('scope').textContent = src ? '· ' + src.label : 'toàn đơn vị';
   $('dc-done').textContent = fmt(s.done);
-  $('dc-total').textContent = fmt(s.total);
-  $('dc-pct').textContent = fmt1(pct(s.done, s.total)) + '%';
+  $('dc-total').textContent = fmt(s.need);
+  $('dc-pct').textContent = fmt1(pct(s.done, s.need)) + '%';
   drawDonut(s);
 
   // nhóm DN / Hãng bay
   const g = $('groups'); g.replaceChildren();
   for (const src2 of CONFIG.SOURCES) {
-    const gr = S.all.filter((r) => r.group === src2.key);
+    const gr = S.all.filter((r) => r.group === src2.key && !stInfo(r.tt).problem);
     const d = gr.filter(isDone).length;
     const b = el('button', 'grp'); b.type = 'button'; b.setAttribute('aria-pressed', String(S.group === src2.key));
     const top = el('div', 'grp-top'); top.append(el('b', null, src2.label));
@@ -517,7 +523,7 @@ function renderOverview() {
   $('remain-tot').textContent = fmt(s.need);
   $('remain-pct').textContent = fmt1(pct(s.conNeed, s.need)) + '%';
   const ex = $('remain-ex'); ex.hidden = !s.prob; ex.replaceChildren();
-  if (s.prob) { ex.append(el('i'), 'Đã trừ '); ex.appendChild(el('b', null, fmt(s.prob))); ex.append(' DN không có nhu cầu làm sạch dữ liệu ›'); }
+  if (s.prob) { ex.append(el('i'), 'Đã loại '); ex.appendChild(el('b', null, fmt(s.prob))); ex.append(' DN không có nhu cầu làm sạch dữ liệu ›'); }
   ex.onclick = () => { S.fSt = '__problem__'; S.fOff = ''; S.q = ''; $('q').value = ''; openTab('danh-sach', true); };
   const rb = stackBar(new Map(s.stList.filter((p) => p.name !== DONE && !p.problem).map((p) => [p.name, p.n])), s.conNeed);
   rb.id = 'remain-bar'; $('remain-bar').replaceWith(rb);
@@ -552,6 +558,7 @@ function renderOverview() {
   for (const o of s.offList) {
     const b = el('button', 'off'); b.type = 'button';
     const top = el('div', 'off-top'); top.append(el('b', null, o.name));
+    if (!o.giao) continue;
     const sp = el('span'); sp.append('còn '); sp.appendChild(el('strong', null, fmt(o.con))); sp.append(' / ' + fmt(o.giao));
     top.appendChild(sp);
     b.append(top, stackBar(o.st, o.giao));
@@ -601,7 +608,7 @@ function renderOfficers() {
     }
     return c;
   };
-  const tot = { giao: s.total, xong: s.done, con: s.con, vande: s.offList.reduce((a, o) => a + o.vande, 0), st: new Map(s.stList.map((p) => [p.name, p.n])) };
+  const tot = { giao: s.need, xong: s.done, con: s.conNeed, vande: s.prob, st: new Map(s.stList.filter((p) => !p.problem).map((p) => [p.name, p.n])) };
   box.appendChild(card(S.group === 'all' ? 'Toàn đơn vị' : 'Toàn bộ · ' + CONFIG.SOURCES.find((x) => x.key === S.group).label, tot, true));
   for (const o of s.offList) box.appendChild(card(o.name, o, false));
 }
@@ -630,8 +637,8 @@ function filteredRows() {
   const q = key(S.q);
   return rowsNow().filter((r) => {
     if (S.fOff && r.pc !== S.fOff) return false;
-    if (S.fSt === '__con__' ? isDone(r) : S.fSt === '__problem__' ? !stInfo(r.tt).problem : S.fSt && r.tt !== S.fSt) return false;
-    if (q && !(key(r.ma).includes(q) || key(r.ten).includes(q))) return false;
+    if (S.fSt === '__con__' ? (isDone(r) || stInfo(r.tt).problem) : S.fSt === '__problem__' ? !stInfo(r.tt).problem : S.fSt && r.tt !== S.fSt) return false;
+    if (q && !(key(r.ma).includes(q) || key(r.ten).includes(q) || key(r.gc).includes(q))) return false;
     return true;
   }).sort((a, b) => b.sltk - a.sltk || a.ten.localeCompare(b.ten, 'vi'));
 }
@@ -647,8 +654,9 @@ function drawList(rows) {
     const t1 = el('span', 'tag'); t1.append('SLTK '); t1.appendChild(el('b', null, fmt(r.sltk))); tags.appendChild(t1);
     tags.appendChild(el('span', 'tag', r.pc));
     if (S.group === 'all') tags.appendChild(el('span', 'tag', CONFIG.SOURCES.find((x) => x.key === r.group).label));
-    if (r.mahq || r.tenhq) tags.appendChild(el('span', 'tag', [r.mahq, r.tenhq].filter(Boolean).join(' · ')));
     c.appendChild(tags);
+    if (r.gc) { const g = el('div', 'dn-gc'); g.append(el('b', null, 'Ghi chú: '), r.gc); c.appendChild(g); }
+    else if (!isDone(r)) c.appendChild(el('div', 'dn-gc empty', 'Chưa có ghi chú'));
     if (r.kq && key(r.kq) !== 'chua thuc hien lam sach') c.appendChild(el('div', 'dn-kq', 'Kết quả đối chiếu: ' + r.kq));
     list.appendChild(c);
   }
@@ -763,24 +771,25 @@ async function makeReportImage() {
   font(400, 24); c.textAlign = 'left';
   // vòng
   c.lineWidth = LW; c.strokeStyle = 'rgba(255,255,255,.07)'; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke();
-  let a0 = -Math.PI / 2; const gap = s.stList.length > 1 ? 0.012 : 0;
-  for (const p of s.stList) {
-    const da = (p.n / Math.max(1, s.total)) * Math.PI * 2;
+  const segs = s.stList.filter((p) => !p.problem);
+  let a0 = -Math.PI / 2; const gap = segs.length > 1 ? 0.012 : 0;
+  for (const p of segs) {
+    const da = (p.n / Math.max(1, s.need)) * Math.PI * 2;
     c.beginPath(); c.lineWidth = p.name === DONE ? LW : LW - 10; c.strokeStyle = p.color;
     c.arc(cx, cy, R, a0 + gap / 2, a0 + Math.max(gap / 2 + 0.004, da - gap / 2)); c.stroke(); a0 += da;
   }
-  const tDone = fmt(s.done), tTot = ' / ' + fmt(s.total), maxC = 2 * (R - LW / 2) - 56;
+  const tDone = fmt(s.done), tTot = ' / ' + fmt(s.need), maxC = 2 * (R - LW / 2) - 56;
   let fb = 88; let wD, wT;
   for (; fb > 40; fb -= 2) { font(700, fb); wD = c.measureText(tDone).width; font(600, Math.round(fb * 0.62)); wT = c.measureText(tTot).width; if (wD + wT <= maxC) break; }
   const sx = cx - (wD + wT) / 2;
   font(700, fb); txt(tDone, sx, cy + 18, '#EAF0F8'); font(600, Math.round(fb * 0.62)); txt(tTot, sx + wD, cy + 18, '#8D99AF');
-  font(700, 30); const tp = fmt1(pct(s.done, s.total)) + '%'; const wp = c.measureText(tp).width;
+  font(700, 30); const tp = fmt1(pct(s.done, s.need)) + '%'; const wp = c.measureText(tp).width;
   font(400, 30); const tl = ' đã làm sạch'; const wl = c.measureText(tl).width;
   font(700, 30); txt(tp, cx - (wp + wl) / 2, cy + 72, '#34D1B3'); font(400, 30); txt(tl, cx - (wp + wl) / 2 + wp, cy + 72, '#8D99AF');
   // nhóm
   let gy = groupsTop;
   for (const src of CONFIG.SOURCES) {
-    const gr = S.all.filter((r) => r.group === src.key); const d = gr.filter(isDone).length; const on = S.group === src.key;
+    const gr = S.all.filter((r) => r.group === src.key && !stInfo(r.tt).problem); const d = gr.filter(isDone).length; const on = S.group === src.key;
     rrect(c, P + IP, gy, CW - 2 * IP, gH, 20); c.fillStyle = on ? 'rgba(230,180,80,.10)' : '#0D1527'; c.fill(); c.lineWidth = 2; c.strokeStyle = on ? '#E6B450' : 'rgba(255,255,255,.08)'; c.stroke();
     font(700, 29); txt(src.label, P + IP + 26, gy + 46, '#EAF0F8');
     font(400, 27); const rt = ' / ' + fmt(gr.length) + ' · ' + fmt1(pct(d, gr.length)) + '%'; const wr = c.measureText(rt).width;
@@ -820,7 +829,7 @@ async function makeReportImage() {
   if (s.prob) {
     c.fillStyle = 'rgba(255,255,255,.12)'; for (let dx = 0; dx < iw; dx += 12) c.fillRect(ix + dx, cy2 + 4, 6, 2);
     rrect(c, ix, cy2 + 24, 16, 16, 4); c.fillStyle = '#FF6B5E'; c.fill();
-    font(400, 24); const a1 = 'Đã trừ '; txt(a1, ix + 28, cy2 + 40, '#8D99AF'); let xx = ix + 28 + c.measureText(a1).width;
+    font(400, 24); const a1 = 'Đã loại '; txt(a1, ix + 28, cy2 + 40, '#8D99AF'); let xx = ix + 28 + c.measureText(a1).width;
     font(700, 24); const a2 = fmt(s.prob); txt(a2, xx, cy2 + 40, '#EAF0F8'); xx += c.measureText(a2).width;
     font(400, 24); txt(' DN không có nhu cầu làm sạch dữ liệu', xx, cy2 + 40, '#8D99AF');
   }
@@ -901,24 +910,24 @@ $('btn-xlsx').addEventListener('click', async () => {
     const label = (k) => (CONFIG.SOURCES.find((x) => x.key === k) || {}).label || k;
     const stName = S.fSt === '__con__' ? 'Còn phải thực hiện' : S.fSt === '__problem__' ? 'DN có vấn đề' : S.fSt || 'Tất cả trạng thái';
     const loc = 'Phạm vi: ' + scopeLabel() + ' · Công chức: ' + (S.fOff || 'tất cả') + ' · Trạng thái: ' + stName + (S.q ? ' · Tìm: "' + S.q + '"' : '');
-    const head = ['STT', 'Mã doanh nghiệp', 'Tên doanh nghiệp', 'Địa chỉ', 'Mã HQ', 'Tên HQ', 'SLTK', 'Kết quả đối chiếu', 'Phân công', 'Trạng thái', 'Nhóm'];
+    const head = ['STT', 'Mã doanh nghiệp', 'Tên doanh nghiệp', 'Địa chỉ', 'Mã HQ', 'Tên HQ', 'SLTK', 'Kết quả đối chiếu', 'Phân công', 'Trạng thái', 'Ghi chú', 'Nhóm'];
     const aoa = [
       ['DANH SÁCH DOANH NGHIỆP - THEO DÕI LÀM SẠCH DỮ LIỆU'],
       ['Hải quan cửa khẩu sân bay quốc tế Đà Nẵng · Số liệu lúc ' + stampStr(now)],
       [loc + ' · Tổng: ' + rows.length + ' DN'],
       [],
       head,
-      ...rows.map((r, i) => [i + 1, r.ma, r.ten, r.dc, r.mahq, r.tenhq, r.sltk, r.kq, r.pc, r.tt, label(r.group)])
+      ...rows.map((r, i) => [i + 1, r.ma, r.ten, r.dc, r.mahq, r.tenhq, r.sltk, r.kq, r.pc, r.tt, r.gc, label(r.group)])
     ];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = [6, 16, 48, 50, 8, 34, 8, 30, 18, 32, 16].map((w) => ({ wch: w }));
-    ws['!merges'] = [0, 1, 2].map((r) => ({ s: { r, c: 0 }, e: { r, c: 10 } }));
-    ws['!autofilter'] = { ref: 'A5:K' + (5 + rows.length) };
+    ws['!cols'] = [6, 16, 48, 50, 8, 34, 8, 30, 22, 32, 45, 16].map((w) => ({ wch: w }));
+    ws['!merges'] = [0, 1, 2].map((r) => ({ s: { r, c: 0 }, e: { r, c: 11 } }));
+    ws['!autofilter'] = { ref: 'A5:L' + (5 + rows.length) };
 
     const st = stats(rowsNow()), sts = st.stList.map((p) => p.name);
-    const h2 = ['Công chức', 'Được giao', 'Đã xong', 'Còn lại', 'Có vấn đề', 'Tiến độ (%)', ...sts];
-    const line = (name, o) => [name, o.giao, o.xong, o.con, o.vande, Math.round(pct(o.xong, o.giao) * 10) / 10, ...sts.map((n) => o.st.get(n) || 0)];
-    const tot = { giao: st.total, xong: st.done, con: st.con, vande: st.offList.reduce((a, o) => a + o.vande, 0), st: new Map(st.stList.map((p) => [p.name, p.n])) };
+    const h2 = ['Công chức', 'Được giao (cần làm sạch)', 'Đã xong', 'Còn lại', 'Có vấn đề (không tính)', 'Tiến độ (%)', ...sts];
+    const line = (name, o) => [name, o.giao, o.xong, o.con, o.vande, Math.round(pct(o.xong, o.giao) * 10) / 10, ...sts.map((n) => o.stAll.get(n) || 0)];
+    const tot = { giao: st.need, xong: st.done, con: st.conNeed, vande: st.prob, stAll: new Map(st.stList.map((p) => [p.name, p.n])) };
     const aoa2 = [
       ['TỔNG HỢP THEO CÔNG CHỨC · Phạm vi: ' + scopeLabel()],
       ['Số liệu lúc ' + stampStr(now)],
@@ -928,7 +937,7 @@ $('btn-xlsx').addEventListener('click', async () => {
       line('Toàn bộ', tot)
     ];
     const ws2 = XLSX.utils.aoa_to_sheet(aoa2);
-    ws2['!cols'] = [22, 11, 10, 10, 11, 12, ...sts.map(() => 18)].map((w) => ({ wch: w }));
+    ws2['!cols'] = [22, 14, 10, 10, 14, 12, ...sts.map(() => 18)].map((w) => ({ wch: w }));
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Danh sách');
